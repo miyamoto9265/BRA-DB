@@ -62,6 +62,7 @@ python import_bra_project.py \
 
 - 通常の BRA は既定の `--project_kind bra` で取り込みます。`--tlf` は必須です。
 - BIF のみ（WholeBIF を含む）は `--project_kind bif` を指定します。`--tlf` は省略でき、FRG シートは読み込みません。BRA が参照する BIF の正本は先に登録してください。
+- 書き込まずに検査だけ行うには `--dry_run` を指定します。取り込みと整合性チェックまで行った後に ROLLBACK します。
 - 既存の `project_id` を入れ直す場合は `--replace` を指定します。Circuit または Connection の件数が減る場合は、意図した減少であることを確認したうえで `--allow_shrink` を追加してください。
 
 ## エクスポートスクリプト
@@ -84,6 +85,10 @@ python export_bra_nodes.py \
 対話操作のシェルスクリプトには [BRA](./import_interactive_bra.sh)・[BIF](./import_interactive_bif.sh)・[WholeBIF](./import_interactive_wholebif.sh) のインポートスクリプト用と、[エクスポートスクリプト](./export_bra.sh)用があります。いずれもリポジトリのルートから実行し、親ディレクトリの `bra_db_profile.sh` を読み込みます。スクリプトの入力パスやプロジェクト情報は固定なので、実行前に確認・変更してください。
 
 CLI の全オプションは `python import_bra_project.py --help` と `python export_bra_nodes.py --help` で確認できます。
+
+## 登録 API
+
+BRA データを HTTP で登録する API（FastAPI）を `api/` に置いています。中身は上のインポートスクリプトと同じ処理です。使い方とサーバーへの設置手順は [登録 API の説明](./doc/api.md) を見てください。
 
 ## 関連資料
 

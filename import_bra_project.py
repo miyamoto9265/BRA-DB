@@ -2984,8 +2984,13 @@ def check_integrity(cur, project_id: str, bundle: "ProjectBundle" = None) -> boo
 # メイン処理
 # =============================================================================
 
-def import_project(args, db_config: dict) -> None:
-    """1プロジェクト分のインポートをトランザクションで実行する"""
+def import_project(args, db_config: dict) -> dict:
+    """1プロジェクト分のインポートをトランザクションで実行する。
+
+    args.dry_run が真のときは、書き込みと整合性チェックまで行ったうえで ROLLBACK する
+    （DBは変わらない）。戻り値は取り込み件数などの要約。
+    """
+    dry_run = bool(getattr(args, "dry_run", False))
     bundle = load_project_data(
         source=args.dir,
         project_id=args.project_id,
@@ -2999,13 +3004,17 @@ def import_project(args, db_config: dict) -> None:
         project_kind=getattr(args, "project_kind", "bra"),
         id_format=getattr(args, "id_format", "none"),
     )
+    # 一時ディレクトリから取り込む場合（API経由など）は、記録用の入力元を別に指定できる
+    source_label = getattr(args, "source_label", None) or args.dir
+    bundle.project.source_file = source_label
     # v3.1: 認可照合はBRA-DB自身に対して行う（トランザクション外・読み取り専用の別接続）
     classify_circuits(bundle, db_config)   # BIF/Localの分類とMAPS_TO_*の解決を確定
     validate(bundle)                        # 分類確定後に検証
 
     conn = psycopg2.connect(**db_config)
+    replaced = bool(getattr(args, "replace", False))
     try:
-        with conn:
+        try:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
                 ## cur.execute("LOAD 'age'")
                 cur.execute("SET search_path = ag_catalog, \"$user\", public")
@@ -3021,12 +3030,34 @@ def import_project(args, db_config: dict) -> None:
                 write_to_age(cur, bundle)
                 write_history(cur, bundle, project_key)
                 write_import_log(cur, bundle, project_key,
-                                 source_path=args.dir,
+                                 source_path=source_label,
                                  records_inserted=len(bundle.nodes),
                                  replaced=bool(getattr(args, "replace", False)))
                 if not check_integrity(cur, bundle.project.project_id, bundle):
                     raise RuntimeError("整合性チェック失敗のためROLLBACKします")
-        logger.info(f"インポート完了: project_id={bundle.project.project_id}")
+        except BaseException:
+            conn.rollback()
+            raise
+        if dry_run:
+            conn.rollback()
+            logger.info(f"検証のみ（ROLLBACK済み・DBは変更なし）: project_id={bundle.project.project_id}")
+        else:
+            conn.commit()
+            logger.info(f"インポート完了: project_id={bundle.project.project_id}")
+        return {
+            "project_id": bundle.project.project_id,
+            "project_kind": bundle.project.project_kind,
+            "dry_run": dry_run,
+            "replaced": replaced,
+            "counts": {
+                "nodes": len(bundle.nodes),
+                "edges": len(bundle.edges),
+                "circuits": len(bundle.local_circuits),
+                "bif_circuits": len(bundle.bif_circuit_ids),
+                "connections": len(bundle.connections),
+                "references": len(bundle.literatures),
+            },
+        }
     except Exception as e:
         logger.error(f"インポート失敗（ROLLBACK）: {e}")
         raise
@@ -3080,6 +3111,8 @@ BIFの正本は project_kind=bif のプロジェクトとしてBRA-DBに取り�
                              "Circuitは更新する（他プロジェクトからの参照を保つ）")
     parser.add_argument("--allow_shrink",    action="store_true",
                         help="--replace 時、投入データが既存より少なくても続行する")
+    parser.add_argument("--dry_run",         action="store_true",
+                        help="書き込みと整合性チェックまで行ったあと ROLLBACK する（DBは変更しない）")
     parser.add_argument("--id_format",       default="none", choices=["none", "layer_first"],
                         help="Circuit IDの書式。layer_first は '<層>.<領野>'（例: L3.A8m_L）")
     parser.add_argument("--contributor",     required=True,  help="作成者名")
