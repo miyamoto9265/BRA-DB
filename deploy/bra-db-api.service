@@ -1,0 +1,22 @@
+# systemd ユニットの例。/etc/systemd/system/bra-db-api.service に置く。
+# パスとユーザーはサーバーに合わせて変更する。
+[Unit]
+Description=BRA-DB registration API
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=bradb-api
+Group=bradb-api
+WorkingDirectory=/opt/BRA-DB
+EnvironmentFile=/etc/bra-db-api.env
+# 取り込みは1件ずつ実行するため、ワーカーは1つにする
+ExecStart=/opt/BRA-DB/.venv_bra_db/bin/uvicorn api.app:app --host 127.0.0.1 --port 8080 --workers 1 --proxy-headers
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

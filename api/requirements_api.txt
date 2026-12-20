@@ -1,0 +1,8 @@
+## BRA-DB 登録 API の依存パッケージ（requirements_venv.txt に追加して入れる）
+# python -m pip install -r requirements_venv.txt -r api/requirements_api.txt
+fastapi==0.168.3
+uvicorn==0.54.0
+python-multipart==0.0.32
+## テスト用（サーバーには不要）
+# httpx==0.29.0
+# pytest
