@@ -80,25 +80,44 @@ curl -fsS https://bra-api.example.org/v1/imports \
 
 ## サーバーへの設置
 
-1. リポジトリを `/opt/BRA-DB` などに置き、仮想環境に依存パッケージを入れます。
+### インストーラーを使う（おすすめ）
 
-   ```bash
-   python3 -m venv .venv_bra_db
-   .venv_bra_db/bin/python -m pip install -r requirements_venv.txt -r api/requirements_api.txt
-   ```
+BRA-DB が動いているサーバーで、次の3つのコマンドを実行します。root 権限が必要です。
 
-2. 書き込み用の DB アカウントを作ります。例として [deploy/grant_api_writer.sql](../deploy/grant_api_writer.sql) があります。取り込み処理は BRA-DB のテーブルと AGE のグラフ `bradb_graph` に書き込みます。グラフのラベルがまだ1つもない新しい DB では、最初の取り込みだけはグラフの所有者で行ってください。
-3. PostgreSQL で AGE が読み込まれている必要があります（`shared_preload_libraries = 'age'`）。これはコマンドラインで取り込む場合と同じ条件です。
-4. [api/.env.example](../api/.env.example) を `/etc/bra-db-api.env` にコピーして値を入れ、権限を 600 にします。
-5. [deploy/bra-db-api.service](../deploy/bra-db-api.service) を systemd に登録して起動します。API は `127.0.0.1:8080` で待ち受けます。
+```bash
+git clone https://github.com/miyamoto9265/BRA-DB.git bra-db-api-src
+cd bra-db-api-src
+sudo ./deploy/install.sh --db-name bra_db_v4_7
+```
 
-   ```bash
-   sudo systemctl daemon-reload
-   sudo systemctl enable --now bra-db-api
-   curl -s http://127.0.0.1:8080/healthz
-   ```
+インストーラーは次のことを行います。
 
-6. [deploy/nginx-bra-db-api.conf](../deploy/nginx-bra-db-api.conf) を参考に nginx で HTTPS を公開し、パケットフィルターで 443 番を開けます。
+1. Python の仮想環境を `/opt/bra-db-api` に作り、必要なパッケージを入れます。
+2. 書き込み用の DB アカウント `bra_api_writer` を作り、BRA-DB のテーブルと AGE のグラフに書き込む権限を与えます。パスワードは自動で作ります。
+3. 設定ファイル `/etc/bra-db-api.env`（権限 600）を作り、呼び出し元 `braes` 用のトークンを発行します。
+4. systemd のサービス `bra-db-api` を登録して起動し、DB に繋がることを確かめます。API は `127.0.0.1:8080` で待ち受けます。
+5. 最後に、発行したトークンを一度だけ表示します。
+
+外から HTTPS で使えるようにするには、nginx と certbot を入れたうえで `--domain` と `--email` を付けて実行します。インストーラーが nginx の設定と証明書の取得まで行います。そのあと、パケットフィルターで 443 番と 80 番を開けてください。
+
+```bash
+sudo apt install nginx certbot python3-certbot-nginx
+sudo ./deploy/install.sh --db-name bra_db_v4_7 --domain bra-api.example.org --email admin@example.org
+```
+
+更新するときは、`git pull` してから同じコマンドをもう一度実行します。DB のパスワードとトークンは変わりません。オプションの一覧は `./deploy/install.sh --help` で確認できます。
+
+前提として、PostgreSQL で AGE が読み込まれている必要があります（`shared_preload_libraries = 'age'`）。これはコマンドラインで取り込む場合と同じ条件です。グラフのラベルがまだ1つもない新しい DB では、最初の取り込みだけはグラフの所有者で行ってください。
+
+### 手で設置する
+
+インストーラーを使わない場合は、次の例を参考にしてください。
+
+- 依存パッケージ: [api/requirements_api.txt](../api/requirements_api.txt)
+- 書き込み用アカウント: [deploy/grant_api_writer.sql](../deploy/grant_api_writer.sql)
+- 設定ファイル: [api/.env.example](../api/.env.example)
+- systemd: [deploy/bra-db-api.service](../deploy/bra-db-api.service)
+- nginx: [deploy/nginx-bra-db-api.conf](../deploy/nginx-bra-db-api.conf)
 
 ## テスト
 
